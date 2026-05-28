@@ -163,6 +163,11 @@ Edit `argus.service` and `deploy.sh` for your VPS layout (defaults assume `/root
 
 This project is for **educational and research purposes only**. It is not financial advice. Default capital is a paper account of ₹50,000. Trading equities with real money is risky and you can lose your entire balance. The authors accept no liability for any losses incurred from using this code.
 
+
+## Project status
+
+Sibling project to Zeus — started in late 2023 to apply the same ensemble approach to Indian equities, with NSE-specific feeds (FII/DII flows, India VIX) and Mirofish strategy optimisation. Iterated through 2024–2025. First open-sourced May 2026.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
