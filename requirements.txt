@@ -1,0 +1,49 @@
+# ── Core Data & Feeds ──────────────────────────────────────────────────
+pandas>=2.0
+numpy>=1.24
+yfinance>=0.2.66,<1.0
+aiohttp>=3.9
+feedparser>=6.0
+praw>=7.7
+requests>=2.31.0
+beautifulsoup4>=4.12
+
+# ── Technical Indicators ───────────────────────────────────────────────
+pandas_ta>=0.4.67b0         # Requires Python >=3.12 — Dockerfile must use python:3.12-slim
+
+# ── ML ─────────────────────────────────────────────────────────────────
+xgboost>=2.0
+scikit-learn>=1.3
+joblib>=1.3
+scipy>=1.11
+# torch>=2.0               # Optional: LSTM neural network. Bus error on some VPS CPUs
+#                           # lacking AVX/AVX2 — numpy fallback (NumpyNeuralNetwork) used instead.
+#                           # Uncomment on machines where `python -c "import torch"` works.
+
+# ── API Server ─────────────────────────────────────────────────────────
+fastapi>=0.100
+uvicorn>=0.23
+
+# ── Scheduling ─────────────────────────────────────────────────────────
+APScheduler>=3.10
+schedule>=1.2
+
+# ── Dashboard & Alerts ────────────────────────────────────────────────
+streamlit>=1.30
+python-telegram-bot>=20.0
+plotly>=5.18
+
+# ── Broker Integration ────────────────────────────────────────────────
+kiteconnect>=5.0
+
+# ── Environment ────────────────────────────────────────────────────────
+python-dotenv>=1.0
+
+# ── Testing ────────────────────────────────────────────────────────────
+pytest>=7.0
+hypothesis>=6.0
+
+# ── Google Drive Integration ──────────────────────────────────────────
+google-api-python-client>=2.0
+google-auth-oauthlib>=1.0
+google-auth-httplib2>=0.1.0

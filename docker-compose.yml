@@ -1,0 +1,36 @@
+version: '3.8'
+
+services:
+  argus-bot:
+    build: .
+    container_name: argus-bot
+    network_mode: host
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./.env:/app/.env
+    environment:
+      - TZ=Asia/Kolkata
+      - MIROFISH_API_URL=http://localhost:5001
+
+  # MiroFish Swarm Intelligence Engine (https://github.com/666ghj/MiroFish)
+  # Multi-agent prediction engine for strategy optimisation.
+  # Uncomment after cloning MiroFish into ./mirofish/:
+  #   git clone https://github.com/666ghj/MiroFish.git mirofish
+  # Provide your own ZEP_API_KEY via env vars or a .env file — never commit it.
+  #
+  # mirofish-backend:
+  #   build: ./mirofish
+  #   container_name: mirofish-backend
+  #   network_mode: host
+  #   restart: unless-stopped
+  #   ports:
+  #     - "5001:5001"
+  #   environment:
+  #     - LLM_API_KEY=ollama
+  #     - LLM_BASE_URL=http://host.docker.internal:11434/v1
+  #     - LLM_MODEL_NAME=llama3.2:3b
+  #     - ZEP_API_KEY=${ZEP_API_KEY}
+  #     - TZ=Asia/Kolkata

@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Argus AI — Flow Architecture</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#f5f5f5;font-family:'Inter',-apple-system,sans-serif;overflow:auto}
+#canvas{position:relative;margin:20px auto;background:radial-gradient(circle,#ddd 1px,transparent 1px);
+  background-size:20px 20px;border-radius:12px;border:1px solid #e2e2e2}
+.nd{position:absolute;display:flex;align-items:center;background:#fff;border:2px solid #d0d5dd;border-radius:10px;
+  cursor:pointer;transition:all .12s;box-shadow:0 1px 3px rgba(0,0,0,.06);user-select:none;z-index:5;height:44px}
+.nd:hover{box-shadow:0 4px 16px rgba(124,58,237,.18);transform:translateY(-1px);border-color:#7c3aed}
+.nd .ic{width:44px;height:40px;border-radius:8px 0 0 8px;display:flex;align-items:center;justify-content:center;
+  font-size:18px;flex-shrink:0;border-right:1.5px solid #e5e7eb}
+.nd .tx{padding:4px 12px 4px 8px;min-width:100px}
+.nd .tx .nm{font-size:11px;font-weight:700;color:#1a1a2e;white-space:nowrap}
+.nd .tx .ds{font-size:8px;color:#999;white-space:nowrap}
+.dot-l,.dot-r{position:absolute;width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid #d0d5dd;
+  top:50%;transform:translateY(-50%);z-index:6}
+.dot-l{left:-5px}.dot-r{right:-5px}
+.c-blue .ic{background:#eff6ff;color:#2563eb}.c-blue{border-color:#93c5fd}.c-blue .dot-l,.c-blue .dot-r{border-color:#93c5fd}
+.c-green .ic{background:#f0fdf4;color:#16a34a}.c-green{border-color:#86efac}.c-green .dot-l,.c-green .dot-r{border-color:#86efac}
+.c-purple .ic{background:#faf5ff;color:#7c3aed}.c-purple{border-color:#c4b5fd}.c-purple .dot-l,.c-purple .dot-r{border-color:#c4b5fd}
+.c-teal .ic{background:#f0fdfa;color:#0d9488}.c-teal{border-color:#5eead4}.c-teal .dot-l,.c-teal .dot-r{border-color:#5eead4}
+.c-orange .ic{background:#fff7ed;color:#ea580c}.c-orange{border-color:#fdba74}.c-orange .dot-l,.c-orange .dot-r{border-color:#fdba74}
+.c-yellow .ic{background:#fefce8;color:#ca8a04}.c-yellow{border-color:#fde047}.c-yellow .dot-l,.c-yellow .dot-r{border-color:#fde047}
+.c-red .ic{background:#fef2f2;color:#dc2626}.c-red{border-color:#fca5a5}.c-red .dot-l,.c-red .dot-r{border-color:#fca5a5}
+.c-slate .ic{background:#f1f5f9;color:#475569}
+.slbl{position:absolute;font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;padding:2px 10px;border-radius:5px;z-index:2}
+svg.ar{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.mbg{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.3);z-index:100;
+  justify-content:center;align-items:center;backdrop-filter:blur(2px)}
+.mbg.open{display:flex}
+.mdl{background:#fff;border-radius:14px;width:440px;max-height:80vh;overflow-y:auto;padding:24px;position:relative;
+  box-shadow:0 20px 50px rgba(0,0,0,.18);animation:pop .18s ease}
+@keyframes pop{from{opacity:0;transform:scale(.93)}to{opacity:1;transform:scale(1)}}
+.mdl .x{position:absolute;top:8px;right:12px;background:none;border:none;font-size:20px;cursor:pointer;color:#aaa;
+  width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center}
+.mdl .x:hover{background:#f5f5f5;color:#333}
+.mdl h3{font-size:16px;color:#1a1a2e;margin:8px 0 4px}
+.mdl .tg{display:inline-block;padding:2px 8px;border-radius:8px;font-size:9px;font-weight:700;margin-bottom:10px}
+.mdl p{font-size:12px;color:#555;line-height:1.6;margin-bottom:6px}
+.mdl .dt{background:#f8f9fa;border-radius:8px;padding:10px;font-size:11px;color:#333;line-height:1.5;margin-top:6px}
+.mdl .dt strong{color:#111}
+</style>
+</head>
+<body>
+<div id="canvas"></div>
+<div class="mbg" id="mbg" onclick="if(event.target===this)C()"><div class="mdl"><button class="x" onclick="C()">&times;</button><div id="mb"></div></div></div>
+
+<script>
+// ===== PHASE 1: Layout constants =====
+const NW=190, NH=44, ROWGAP=90, COLW=210, PAD=50, SECGAP=30;
+const canvas=document.getElementById('canvas');
+
+// ===== PHASE 2: Node definitions with grid positions =====
+// Each section: {label, color, labelBg, labelColor, rows:[[{id,icon,name,desc,col}]]}
+const sections=[
+{label:'① DATA INGESTION',lbg:'#eff6ff',lc:'#2563eb',rows:[
+  [{id:'ohlcv',icon:'📈',nm:'OHLCV Prices',ds:'yfinance · 97 tickers',c:'c-blue',col:0},
+   {id:'macro',icon:'🌍',nm:'Macro Data',ds:'VIX · Nifty · FII/DII',c:'c-blue',col:1},
+   {id:'news',icon:'📰',nm:'News Feed',ds:'RSS · ~90 headlines/day',c:'c-blue',col:2},
+   {id:'fund',icon:'🏦',nm:'Fundamentals',ds:'PE · ROE · Debt · FII',c:'c-blue',col:3},
+   {id:'db',icon:'🗄️',nm:'SQLite DB',ds:'nifty_bot.db',c:'c-slate',col:5}],
+  [{id:'merge',icon:'⚡',nm:'Data Merge',ds:'All sources → pipeline',c:'c-blue',col:2}]
+]},
+{label:'② FEATURE ENGINEERING — 59 FEATURES',lbg:'#f0fdf4',lc:'#16a34a',rows:[
+  [{id:'tech',icon:'📊',nm:'Technical (22)',ds:'RSI·MACD·EMA·BB·ADX',c:'c-green',col:0},
+   {id:'mtf',icon:'📅',nm:'Multi-TF (13)',ds:'Weekly+Monthly+Align',c:'c-green',col:1.5},
+   {id:'ffeat',icon:'💰',nm:'Fundamental (12)',ds:'Z-scores · Composites',c:'c-green',col:3},
+   {id:'mfeat',icon:'🌐',nm:'Macro+Derived (8)',ds:'VIX·52w·Sector',c:'c-green',col:4.5}],
+  [{id:'sent',icon:'🧠',nm:'FinBERT Sent. (1)',ds:'News → score/ticker',c:'c-green',col:0.5},
+   {id:'corr',icon:'🔗',nm:'Correlation (3)',ds:'Cluster·Diversify',c:'c-green',col:2},
+   {id:'fvec',icon:'📦',nm:'Feature Vector',ds:'59 features per stock',c:'c-green',col:4}]
+]},
+{label:'③ ML ENSEMBLE — 6 COMPONENTS',lbg:'#faf5ff',lc:'#7c3aed',rows:[
+  [{id:'xgb',icon:'🌲',nm:'XGBoost',ds:'25% · 200 trees · Active',c:'c-purple',col:0},
+   {id:'lstm',icon:'🔮',nm:'LSTM Predictor',ds:'20% · PyTorch · Pending',c:'c-purple',col:1.5},
+   {id:'fb',icon:'📝',nm:'FinBERT Score',ds:'20% · Sentiment → 0-1',c:'c-purple',col:3},
+   {id:'rl',icon:'🎮',nm:'RL (PPO)',ds:'15% · Sizing · Pending',c:'c-purple',col:4.5}],
+  [{id:'fscore',icon:'📋',nm:'Fundamental Score',ds:'10% · Growth+Quality',c:'c-purple',col:1},
+   {id:'mfscore',icon:'🐟',nm:'MiroFish Score',ds:'10% · Sector ±15%',c:'c-purple',col:2.5},
+   {id:'ens',icon:'⚡',nm:'Ensemble Scorer',ds:'Weighted → conf 0-1',c:'c-purple',col:4.5}]
+]},
+{label:'④ INTELLIGENCE LAYER',lbg:'#f0fdfa',lc:'#0d9488',rows:[
+  [{id:'miro',icon:'🐟',nm:'MiroFish Swarm',ds:'45 agents · 3x daily',c:'c-teal',col:0},
+   {id:'zep',icon:'🕸️',nm:'Zep Graph',ds:'Expands each run',c:'c-teal',col:1.5},
+   {id:'ds',icon:'🧠',nm:'DeepSeek LLM',ds:'Pre-trade reasoning',c:'c-purple',col:3},
+   {id:'fbe',icon:'📝',nm:'FinBERT Engine',ds:'440MB · 40ms/line',c:'c-green',col:4.5}]
+]},
+{label:'⑤ COGNITIVE LAYER — 6 STEPS',lbg:'#fff7ed',lc:'#ea580c',rows:[
+  [{id:'mem',icon:'🧩',nm:'Memory Retrieval',ds:'Similar past trades',c:'c-orange',col:0},
+   {id:'ctx',icon:'📦',nm:'Context Builder',ds:'Macro+regime+sector',c:'c-orange',col:1.5},
+   {id:'rsn',icon:'💭',nm:'Reasoner',ds:'Adjust confidence ±',c:'c-orange',col:3},
+   {id:'ref',icon:'🪞',nm:'Reflection',ds:'Past outcome bias',c:'c-orange',col:4.5}],
+  [{id:'stag',icon:'🏷️',nm:'Strategy Tagger',ds:'Momentum/Value/etc',c:'c-orange',col:1},
+   {id:'eval',icon:'📐',nm:'Evaluator',ds:'Track accuracy',c:'c-orange',col:3}]
+]},
+{label:'⑥ TRADE DECISION',lbg:'#fefce8',lc:'#ca8a04',rows:[
+  [{id:'rank',icon:'🏆',nm:'Stock Ranker',ds:'97 stocks sorted',c:'c-yellow',col:0},
+   {id:'sel',icon:'✅',nm:'Trade Selector',ds:'Filters + risk limits',c:'c-yellow',col:1.5},
+   {id:'reg',icon:'🌡️',nm:'Regime Detector',ds:'Bull/Bear/Neutral',c:'c-yellow',col:3},
+   {id:'siz',icon:'⚖️',nm:'Position Sizer',ds:'ATR · RL fallback',c:'c-yellow',col:4.5}]
+]},
+{label:'⑦ EXECUTION',lbg:'#fef2f2',lc:'#dc2626',rows:[
+  [{id:'brk',icon:'💼',nm:'Paper Broker',ds:'₹50K · Slippage · Fees',c:'c-red',col:0.5},
+   {id:'rsk',icon:'🛡️',nm:'Risk Manager',ds:'Stop -4% · Target +1.5x',c:'c-red',col:2},
+   {id:'dash',icon:'📱',nm:'Live Dashboard',ds:'HTTPS · Chart.js',c:'c-slate',col:3.5},
+   {id:'vps',icon:'🖥️',nm:'VPS Infra',ds:'Hostinger · Nginx · SSL',c:'c-slate',col:5}]
+]},
+{label:'⑧ CONTINUOUS LEARNING ↻',lbg:'#f0fdf4',lc:'#16a34a',rows:[
+  [{id:'cl',icon:'🔄',nm:'Continuous Learner',ds:'Check positions · Close',c:'c-green',col:0},
+   {id:'rt',icon:'🏋️',nm:'Weekly Retrain',ds:'XGBoost + Correlation',c:'c-green',col:1.5},
+   {id:'dw',icon:'⚙️',nm:'Dynamic Weights',ds:'Auto-adjust per 20',c:'c-green',col:3},
+   {id:'loop',icon:'♻️',nm:'Feedback Loop',ds:'Trade→Learn→Improve',c:'c-green',col:4.5}]
+]}
+];
+
+// ===== Render nodes and compute positions =====
+const pos={}; // id -> {x,y,w,h} center coords
+let curY=PAD;
+
+sections.forEach(sec=>{
+  // Section label
+  const lbl=document.createElement('div');
+  lbl.className='slbl';
+  lbl.style.cssText=`left:${PAD}px;top:${curY}px;background:${sec.lbg};color:${sec.lc}`;
+  lbl.textContent=sec.label;
+  canvas.appendChild(lbl);
+  curY+=22;
+
+  sec.rows.forEach(row=>{
+    row.forEach(n=>{
+      const x=PAD+n.col*COLW;
+      const y=curY;
+      const el=document.createElement('div');
+      el.className=`nd ${n.c}`;
+      el.style.cssText=`left:${x}px;top:${y}px`;
+      el.setAttribute('onclick',`S('${n.id}')`);
+      el.innerHTML=`<div class="dot-l"></div><div class="ic">${n.icon}</div><div class="tx"><div class="nm">${n.nm}</div><div class="ds">${n.ds}</div></div><div class="dot-r"></div>`;
+      canvas.appendChild(el);
+      pos[n.id]={x:x,y:y,w:NW,h:NH,cx:x+NW/2,cy:y+NH/2,r:x+NW,b:y+NH};
+    });
+    curY+=NH+SECGAP;
+  });
+  curY+=20; // extra gap between sections
+});
+
+canvas.style.width=(6*COLW+PAD*2+60)+'px';
+canvas.style.height=(curY+40)+'px';
+
+// ===== PHASE 3: Draw arrows =====
+const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+svg.classList.add('ar');
+svg.setAttribute('width',canvas.style.width);
+svg.setAttribute('height',canvas.style.height);
+
+// Arrow helper: bezier from right-dot of src to left-dot of dst
+function arrow(from,to,color='#b0b8c4',dash=false){
+  const s=pos[from], d=pos[to];
+  if(!s||!d)return;
+  const x1=s.r+4, y1=s.cy, x2=d.x-4, y2=d.cy;
+  const mx=(x1+x2)/2;
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+  // Smooth bezier: horizontal out, then curve to target
+  path.setAttribute('d',`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`);
+  path.setAttribute('stroke',color);
+  path.setAttribute('stroke-width','1.8');
+  path.setAttribute('fill','none');
+  if(dash)path.setAttribute('stroke-dasharray','6,4');
+  svg.appendChild(path);
+  // Arrowhead
+  const ah=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  const ax=x2, ay=y2;
+  ah.setAttribute('points',`${ax},${ay} ${ax-7},${ay-4} ${ax-7},${ay+4}`);
+  ah.setAttribute('fill',color);
+  svg.appendChild(ah);
+}
+
+// Vertical arrow: bottom of src to top of dst
+function arrowDown(from,to,color='#b0b8c4'){
+  const s=pos[from], d=pos[to];
+  if(!s||!d)return;
+  const x1=s.cx, y1=s.b+4, x2=d.cx, y2=d.y-4;
+  const my=(y1+y2)/2;
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('d',`M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`);
+  path.setAttribute('stroke',color);
+  path.setAttribute('stroke-width','1.8');
+  path.setAttribute('fill','none');
+  svg.appendChild(path);
+  const ah=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  ah.setAttribute('points',`${x2},${y2} ${x2-4},${y2-7} ${x2+4},${y2-7}`);
+  ah.setAttribute('fill',color);
+  svg.appendChild(ah);
+}
+
+// ---- DATA → MERGE ----
+arrowDown('ohlcv','merge','#93c5fd');
+arrowDown('macro','merge','#93c5fd');
+arrowDown('news','merge','#93c5fd');
+arrowDown('fund','merge','#93c5fd');
+
+// ---- DB connections (central storage) ----
+arrow('merge','db','#94a3b8');      // Data merge writes to DB
+arrow('fvec','db','#94a3b8');       // Feature vector stored in DB
+arrowDown('brk','cl','#86efac');    // Broker → Continuous Learner
+// DB also connects back via the feedback loop (dashed arrow on right side)
+
+// ---- MERGE → FEATURES ----
+arrowDown('merge','tech','#86efac');
+arrowDown('merge','mtf','#86efac');
+arrowDown('merge','ffeat','#86efac');
+arrowDown('merge','mfeat','#86efac');
+
+// ---- FEATURES ROW1 → ROW2 ----
+arrowDown('tech','sent','#86efac');
+arrowDown('mtf','corr','#86efac');
+arrowDown('ffeat','fvec','#86efac');
+arrowDown('mfeat','fvec','#86efac');
+arrow('sent','corr','#86efac');
+arrow('corr','fvec','#86efac');
+
+// ---- FVEC → ML ENSEMBLE ----
+arrowDown('fvec','xgb','#c4b5fd');
+arrowDown('fvec','lstm','#c4b5fd');
+arrowDown('fvec','fb','#c4b5fd');
+arrowDown('fvec','rl','#c4b5fd');
+
+// ---- ML ROW1 → ROW2 ----
+arrowDown('xgb','fscore','#c4b5fd');
+arrowDown('lstm','mfscore','#c4b5fd');
+arrow('fscore','mfscore','#c4b5fd');
+arrow('mfscore','ens','#c4b5fd');
+arrowDown('fb','ens','#c4b5fd');
+arrowDown('rl','ens','#c4b5fd');
+
+// ---- ENSEMBLE → INTELLIGENCE ----
+arrowDown('ens','miro','#5eead4');
+arrowDown('ens','ds','#c4b5fd');
+arrow('miro','zep','#5eead4');
+arrow('zep','ds','#5eead4');
+arrow('ds','fbe','#86efac');
+
+// ---- INTELLIGENCE → COGNITIVE ----
+arrowDown('miro','mem','#fdba74');
+arrowDown('zep','ctx','#fdba74');
+arrowDown('ds','rsn','#fdba74');
+arrowDown('fbe','ref','#fdba74');
+
+// ---- COGNITIVE CHAIN (left to right) ----
+arrow('mem','ctx','#fdba74');
+arrow('ctx','rsn','#fdba74');
+arrow('rsn','ref','#fdba74');
+arrowDown('mem','stag','#fdba74');
+arrow('stag','eval','#fdba74');
+
+// ---- COGNITIVE → DECISION ----
+arrowDown('ref','rank','#fde047');
+arrowDown('eval','sel','#fde047');
+arrow('rank','sel','#fde047');
+arrow('sel','reg','#fde047');
+arrow('reg','siz','#fde047');
+
+// ---- DECISION → EXECUTION ----
+arrowDown('sel','brk','#fca5a5');
+arrowDown('reg','rsk','#fca5a5');
+arrowDown('siz','dash','#94a3b8');
+arrow('rsk','dash','#94a3b8');
+arrow('dash','vps','#94a3b8');
+
+// ---- EXECUTION → LEARNING ----
+arrowDown('brk','cl','#86efac');
+arrowDown('rsk','rt','#86efac');
+arrow('cl','rt','#86efac');
+arrow('rt','dw','#86efac');
+arrow('dw','loop','#86efac');
+
+// ---- FEEDBACK LOOP (dashed, from loop → DB → back up to fvec) ----
+(function(){
+  const s=pos['loop'], db=pos['db'], d=pos['fvec'];
+  if(!s||!db||!d)return;
+  const xr=parseFloat(canvas.style.width)-30;
+
+  // Part 1: loop → DB (solid green, goes up right side to DB)
+  const x1=s.r+4, y1=s.cy;
+  const xdb=db.r+4, ydb=db.cy;
+  const p1=document.createElementNS('http://www.w3.org/2000/svg','path');
+  p1.setAttribute('d',`M${x1},${y1} C${xr},${y1} ${xr},${y1} ${xr},${y1-50} L${xr},${ydb+50} C${xr},${ydb} ${xr},${ydb} ${xdb},${ydb}`);
+  p1.setAttribute('stroke','#22c55e');
+  p1.setAttribute('stroke-width','2.5');
+  p1.setAttribute('fill','none');
+  p1.setAttribute('stroke-dasharray','8,5');
+  p1.setAttribute('opacity','0.45');
+  svg.appendChild(p1);
+  // Arrow into DB
+  const ah1=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  ah1.setAttribute('points',`${xdb},${ydb} ${xdb+7},${ydb-4} ${xdb+7},${ydb+4}`);
+  ah1.setAttribute('fill','#22c55e');ah1.setAttribute('opacity','0.6');
+  svg.appendChild(ah1);
+
+  // Part 2: DB → fvec (dashed, goes down from DB left side to fvec)
+  const xdb2=db.x-4, x2=d.r+4, y2=d.cy;
+  const p2=document.createElementNS('http://www.w3.org/2000/svg','path');
+  p2.setAttribute('d',`M${xdb2},${ydb} C${xdb2-40},${ydb} ${x2+40},${y2} ${x2},${y2}`);
+  p2.setAttribute('stroke','#22c55e');
+  p2.setAttribute('stroke-width','2');
+  p2.setAttribute('fill','none');
+  p2.setAttribute('stroke-dasharray','6,4');
+  p2.setAttribute('opacity','0.35');
+  svg.appendChild(p2);
+  const ah2=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  ah2.setAttribute('points',`${x2},${y2} ${x2+7},${y2-4} ${x2+7},${y2+4}`);
+  ah2.setAttribute('fill','#22c55e');ah2.setAttribute('opacity','0.5');
+  svg.appendChild(ah2);
+
+  // Label
+  const midY=(y1+ydb)/2;
+  const txt=document.createElementNS('http://www.w3.org/2000/svg','text');
+  txt.setAttribute('x',xr+12);txt.setAttribute('y',midY);
+  txt.setAttribute('font-size','10');txt.setAttribute('fill','#22c55e');
+  txt.setAttribute('font-weight','700');txt.setAttribute('font-family','Inter,-apple-system,sans-serif');
+  txt.setAttribute('transform',`rotate(-90,${xr+12},${midY})`);
+  txt.setAttribute('text-anchor','middle');txt.setAttribute('opacity','0.5');
+  txt.textContent='↻ FEEDBACK LOOP';
+  svg.appendChild(txt);
+})();
+
+canvas.appendChild(svg);
+
+// ===== PHASE 4: Modal info data =====
+const D={
+ohlcv:{i:'📈',t:'OHLCV Price Data',g:'Data Ingestion',gc:'#2563eb',d:'Fetches Open, High, Low, Close, Volume for 97 Nifty 100 stocks via yfinance.',x:'<strong>Source:</strong> Yahoo Finance API<br><strong>Tickers:</strong> 97 of Nifty 100<br><strong>Frequency:</strong> Every 5-min cycle<br><strong>Storage:</strong> SQLite ohlcv table (34K rows)'},
+macro:{i:'🌍',t:'Macro Data',g:'Data Ingestion',gc:'#2563eb',d:'VIX (fear gauge), Nifty 50, USD/INR, Crude Oil, FII/DII institutional flows.',x:'<strong>Source:</strong> yfinance<br><strong>Frequency:</strong> Every 30-min after-hours'},
+news:{i:'📰',t:'News Feed',g:'Data Ingestion',gc:'#2563eb',d:'~90 financial headlines daily from Indian market RSS feeds. Scored by FinBERT.',x:'<strong>Sources:</strong> Economic Times, MoneyControl RSS'},
+fund:{i:'🏦',t:'Fundamentals',g:'Data Ingestion',gc:'#2563eb',d:'PE, PB, ROE, ROCE, Debt, Revenue Growth. Cached in SQLite.',x:'<strong>Cache:</strong> 604 rows<br><strong>Fallback:</strong> Sector-average'},
+db:{i:'🗄️',t:'SQLite Database',g:'Storage',gc:'#475569',d:'Single-file database. No external server needed.',x:'<strong>Tables:</strong> ohlcv (34K), features (10K), pattern_memory (20), macro (9), fundamentals (604), llm_reasoning'},
+merge:{i:'⚡',t:'Data Merge',g:'Pipeline',gc:'#2563eb',d:'All data sources merge into the feature engineering pipeline.',x:'<strong>Input:</strong> OHLCV + Macro + News + Fundamentals<br><strong>Output:</strong> Unified data per ticker'},
+tech:{i:'📊',t:'Technical Features (22)',g:'Features',gc:'#16a34a',d:'RSI, MACD, EMA, Bollinger, ADX, ATR, Stochastic, OBV, Supertrend, VWAP, Volume. Each has value + signal.',x:'<strong>Library:</strong> pandas_ta<br><strong>22 features:</strong> 11 indicators × 2'},
+mtf:{i:'📅',t:'Multi-Timeframe (13)',g:'Features',gc:'#16a34a',d:'Weekly + monthly indicators. When all timeframes agree, signal is much stronger.',x:'<strong>Weekly (8):</strong> RSI, MACD, EMA, trend, BB, vol, momentum<br><strong>Monthly (4):</strong> RSI, trend, momentum, vol<br><strong>Alignment (1):</strong> +1 all bullish, -1 all bearish'},
+ffeat:{i:'💰',t:'Fundamental (12)',g:'Features',gc:'#16a34a',d:'Z-score normalized financials. PE z-score of -1.5 = much cheaper than sector.',x:'<strong>Z-scores:</strong> PE, PB, ROE, ROCE, Debt, Rev Growth, Margin<br><strong>Composites:</strong> Growth, Quality, Value, Momentum'},
+mfeat:{i:'🌐',t:'Macro + Derived (8)',g:'Features',gc:'#16a34a',d:'Market-wide context: VIX level, 52-week proximity, sector performance.',x:'<strong>Macro (5):</strong> VIX, FII, Regime, Global risk, USD/INR<br><strong>Derived (3):</strong> 52w proximity, Volume ratio, Sector perf'},
+sent:{i:'🧠',t:'FinBERT Sentiment (1)',g:'Features',gc:'#16a34a',d:'Per-ticker sentiment from news via FinBERT. Understands context.',x:'<strong>Model:</strong> ProsusAI/finbert<br><strong>Range:</strong> -1.0 to +1.0<br><strong>Speed:</strong> 40ms/headline'},
+corr:{i:'🔗',t:'Correlation (3)',g:'Features',gc:'#16a34a',d:'How stocks move together. Prevents buying correlated pairs.',x:'<strong>Features:</strong> Cluster ID, Intra-cluster corr, Diversification score<br><strong>Refresh:</strong> Weekly'},
+fvec:{i:'📦',t:'Feature Vector',g:'Features',gc:'#16a34a',d:'All 59 features merged into one vector per stock for ML consumption.',x:'<strong>Total:</strong> 22 tech + 13 MTF + 12 fund + 8 macro + 1 sent + 3 corr = 59'},
+xgb:{i:'🌲',t:'XGBoost',g:'ML · 25%',gc:'#7c3aed',d:'200 gradient-boosted trees. The workhorse — predicts buy/not-buy.',x:'<strong>Samples:</strong> 6,692<br><strong>Top signals:</strong> MACD (6.7%), Supertrend (6.1%), ADX (5.8%)<br><strong>Retrain:</strong> Weekly'},
+lstm:{i:'🔮',t:'LSTM Predictor',g:'ML · 20%',gc:'#7c3aed',d:'PyTorch 2-layer LSTM. 60-day sequences → 5-day return probability.',x:'<strong>Status:</strong> Deployed, pending training<br><strong>Framework:</strong> PyTorch 2.11 (AVX-512)'},
+fb:{i:'📝',t:'FinBERT Score',g:'ML · 20%',gc:'#7c3aed',d:'Converts sentiment (-1 to +1) into 0-1 ensemble component.',x:'<strong>Transform:</strong> (sentiment + 1) / 2'},
+rl:{i:'🎮',t:'RL (PPO)',g:'ML · 15%',gc:'#7c3aed',d:'Reinforcement learning for position sizing. Needs 30+ closed trades.',x:'<strong>Algorithm:</strong> PPO (stable-baselines3)<br><strong>Action:</strong> 0-10% capital allocation'},
+fscore:{i:'📋',t:'Fundamental Score',g:'ML · 10%',gc:'#7c3aed',d:'Composite of growth, quality, value z-scores.',x:'<strong>Formula:</strong> (growth + quality + value) / 3 + 0.5'},
+mfscore:{i:'🐟',t:'MiroFish Score',g:'ML · 10%',gc:'#7c3aed',d:'Sector sentiment from 45-agent swarm. ±15% per sector.',x:'<strong>Source:</strong> MiroFish simulation posts'},
+ens:{i:'⚡',t:'Ensemble Scorer',g:'ML Ensemble',gc:'#7c3aed',d:'Weighted combination of 6 components + MTF alignment bonus (±5%).',x:'<strong>Weights:</strong> XGB 25%, LSTM 20%, FinBERT 20%, RL 15%, Fund 10%, MiroFish 10%<br><strong>Output:</strong> confidence 0-1'},
+miro:{i:'🐟',t:'MiroFish Swarm',g:'Intelligence',gc:'#0d9488',d:'45 AI agents simulate market reactions on Reddit + Twitter. 10 rounds.',x:'<strong>Schedule:</strong> 3x daily<br><strong>Graph:</strong> mirofish_af844992f040481c<br><strong>4 PM:</strong> Includes trade results'},
+zep:{i:'🕸️',t:'Zep Knowledge Graph',g:'Intelligence',gc:'#0d9488',d:'Persistent graph. Grows ~50 interactions per simulation run.',x:'<strong>Memory:</strong> enable_graph_memory_update=True'},
+ds:{i:'🧠',t:'DeepSeek LLM',g:'Intelligence',gc:'#7c3aed',d:'Pre-trade analysis. Can adjust confidence or veto risky trades.',x:'<strong>Cost:</strong> ~$0.001/call<br><strong>Output:</strong> reasoning + confidence adj + risk flag'},
+fbe:{i:'📝',t:'FinBERT Engine',g:'Intelligence',gc:'#16a34a',d:'ProsusAI/finbert on CPU. 440MB RAM, 40ms/headline.',x:'<strong>Used by:</strong> News scoring + MiroFish post analysis<br><strong>Chinese:</strong> Keyword fallback'},
+mem:{i:'🧩',t:'Memory Retrieval',g:'Cognitive',gc:'#ea580c',d:'Finds similar past trades from pattern_memory.',x:'<strong>Method:</strong> Feature vector similarity matching'},
+ctx:{i:'📦',t:'Context Builder',g:'Cognitive',gc:'#ea580c',d:'Builds context: macro, regime, sector, similar trade outcomes.',x:'<strong>Queries:</strong> macro table for VIX, Nifty, FII'},
+rsn:{i:'💭',t:'Reasoner',g:'Cognitive',gc:'#ea580c',d:'Adjusts confidence based on similar past trade outcomes.',x:'<strong>Output:</strong> adjustment_factor + confidence_delta'},
+ref:{i:'🪞',t:'Reflection',g:'Cognitive',gc:'#ea580c',d:'Meta-learning: high similarity to winners = boost, losers = reduce.',x:'<strong>Storage:</strong> cognitive_reflection_state table'},
+stag:{i:'🏷️',t:'Strategy Tagger',g:'Cognitive',gc:'#ea580c',d:'Classifies: momentum, mean-reversion, breakout, trend-following.',x:'<strong>Winning strategies get boosted</strong>'},
+eval:{i:'📐',t:'Evaluator',g:'Cognitive',gc:'#ea580c',d:'Tracks if cognitive adjustments improve predictions.',x:'<strong>Can auto-disable if it hurts performance</strong>'},
+rank:{i:'🏆',t:'Stock Ranker',g:'Decision',gc:'#ca8a04',d:'Sorts 97 stocks by confidence. Top = candidates for positions.',x:'<strong>MiroFish adjustments applied before ranking</strong>'},
+sel:{i:'✅',t:'Trade Selector',g:'Decision',gc:'#ca8a04',d:'Filters: heat <15%, sector <30%, max 3 correlated, 2% cash.',x:'<strong>Cluster exposure:</strong> max 2 per cluster'},
+reg:{i:'🌡️',t:'Regime Detector',g:'Decision',gc:'#ca8a04',d:'VIX <18 Bull, 18-25 Neutral, >25 Bear. Adjusts thresholds.',x:'<strong>Current:</strong> VIX 26.8 → Bear mode'},
+siz:{i:'⚖️',t:'Position Sizer',g:'Decision',gc:'#ca8a04',d:'RL agent (when trained) or rules: High 8%, Med 5%, Low 3%.',x:'<strong>Stop:</strong> Entry - 2×ATR<br><strong>Target:</strong> Entry + 3×ATR'},
+brk:{i:'💼',t:'Paper Broker',g:'Execution',gc:'#dc2626',d:'₹50,000 capital. Slippage 0.05%, brokerage ₹20/order.',x:'<strong>Persistence:</strong> Positions survive restarts'},
+rsk:{i:'🛡️',t:'Risk Manager',g:'Execution',gc:'#dc2626',d:'Every 60s: stop -4%, target +1.5x/+2.5x, time 5d, daily halt -3%.',x:'<strong>Weekly breaker:</strong> -8% drawdown'},
+dash:{i:'📱',t:'Live Dashboard',g:'Infrastructure',gc:'#475569',d:'HTTPS interactive dashboard with charts and clickable stocks.',x:'<strong>URL:</strong> <YOUR_VPS_HOST><br><strong>Refresh:</strong> 30s'},
+vps:{i:'🖥️',t:'VPS Infrastructure',g:'Infrastructure',gc:'#475569',d:'Hostinger Ubuntu 24.04, 2 vCPU, 8GB RAM, Nginx, SSL.',x:'<strong>Cost:</strong> ~$10/month<br><strong>Services:</strong> argus, argus-api, nginx'},
+cl:{i:'🔄',t:'Continuous Learner',g:'Learning',gc:'#16a34a',d:'Every 5 min: check positions, close at stop/target, record outcome.',x:'<strong>Output:</strong> Closed trades with outcome_pct'},
+rt:{i:'🏋️',t:'Weekly Retrain',g:'Learning',gc:'#16a34a',d:'Sunday: retrain XGBoost + refresh correlation matrix.',x:'<strong>Expanding window retrain</strong>'},
+dw:{i:'⚙️',t:'Dynamic Weights',g:'Learning',gc:'#16a34a',d:'Ensemble weights auto-adjust per rolling 20-trade accuracy.',x:'<strong>Floor:</strong> No component below 5%'},
+loop:{i:'♻️',t:'Feedback Loop',g:'Learning',gc:'#16a34a',d:'Trade outcome → retrain → better predictions → better trades → repeat.',x:'<strong>MiroFish graph expands · RL learns · Weights shift</strong>'},
+};
+
+// ===== PHASE 5: Modal functions =====
+function S(k){const d=D[k];if(!d)return;document.getElementById('mb').innerHTML=
+  `<div style="font-size:32px">${d.i}</div><h3>${d.t}</h3><span class="tg" style="background:${d.gc}18;color:${d.gc}">${d.g}</span><p>${d.d}</p><div class="dt">${d.x}</div>`;
+  document.getElementById('mbg').classList.add('open')}
+function C(){document.getElementById('mbg').classList.remove('open')}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')C()});
+</script>
+</body>
+</html>
